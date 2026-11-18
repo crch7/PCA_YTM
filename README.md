@@ -113,4 +113,3 @@ The initial development stages will focus on ECB data acquisition, yield curve c
 ## Authors
  - Anxo Brandan Herrera Castro
  - César Ramírez Chaves
-Project developed as a collaborative quantitative finance research project.
