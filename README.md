@@ -58,7 +58,7 @@ The project follows a modular Python architecture.
 ### Clone the repository
 
 ```bash
-git clone <REPOSITORY_URL>
+git clone https://github.com/crch7/PCA_YTM.git
 cd PCA_YTM
 ```
 
@@ -111,5 +111,6 @@ Further information is available in the `docs/` directory:
 The initial development stages will focus on ECB data acquisition, yield curve construction and PCA analysis.
 
 ## Authors
-
+ - Anxo Brandan Herrera Castro
+ - César Ramírez Chaves
 Project developed as a collaborative quantitative finance research project.
