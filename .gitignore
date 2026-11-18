@@ -1,22 +1,46 @@
-# Entornos virtuales
-.venv/
-venv/
 
 # Python
 __pycache__/
 *.py[cod]
-*.egg-info/
+*.pyd
+*.so
 
-# Jupyter
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .ipynb_checkpoints/
 
-# Variables de entorno
+# IDE
+.vscode/
+.idea/
+
+# Environment variables and secrets
 .env
 .env.*
+!.env.example
 
-# VS Code
-.vscode/
+# Data files
+data/raw/*
+data/interim/*
+data/processed/*
 
-# Sistema operativo
+# Preserve folder structure
+!data/raw/.gitkeep
+!data/interim/.gitkeep
+!data/processed/.gitkeep
+
+# Generated outputs
+reports/figures/*
+!reports/figures/.gitkeep
+
+# Temporary files
+*.log
+*.tmp
 .DS_Store
 Thumbs.db
