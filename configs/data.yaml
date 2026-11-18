@@ -1,0 +1,71 @@
+
+# ============================================================
+# DATA CONFIGURATION
+# ============================================================
+
+project:
+  name: "PCA_YTM"
+  timezone: "Europe/Brussels"
+
+source:
+  provider: "ECB"
+  dataset: "euro_area_yield_curves"
+  api: "ECB Data Portal"
+  base_url: "https://data-api.ecb.europa.eu/service/data"
+  frequency: "daily"
+
+curve:
+  type: "spot"
+  classification: "AAA"
+  currency: "EUR"
+  rate_unit: "percent"
+
+  maturity_range:
+    min_years: 0.25
+    max_years: 30.0
+
+  maturities_years:
+    - 0.25
+    - 0.5
+    - 1.0
+    - 2.0
+    - 5.0
+    - 10.0
+    - 15.0
+    - 20.0
+    - 30.0
+
+date_range:
+  start: "2004-09-06"
+  end: null
+
+processing:
+  remove_duplicates: true
+  sort_dates: true
+
+  missing_values:
+    strategy: "preserve"
+    interpolation: false
+
+  validate_maturities: true
+  validate_rate_units: true
+
+storage:
+  raw:
+    directory: "data/raw"
+    format: "parquet"
+
+  interim:
+    directory: "data/interim"
+    format: "parquet"
+
+  processed:
+    directory: "data/processed"
+    format: "parquet"
+
+  curve_layout: "wide"
+
+metadata:
+  save_download_date: true
+  save_source_information: true
+  save_maturity_information: true

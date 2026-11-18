@@ -1,0 +1,40 @@
+
+# ============================================================
+# SIGNAL GENERATION CONFIGURATION
+# ============================================================
+
+general:
+  enabled: false
+  frequency: "daily"
+
+# PCA factor inputs
+inputs:
+  factors:
+    - "pc1"
+    - "pc2"
+    - "pc3"
+
+# Candidate signal families
+strategies:
+  mean_reversion:
+    enabled: false
+    lookback_days: 20
+
+  momentum:
+    enabled: false
+    lookback_days: 20
+
+  relative_value:
+    enabled: false
+
+# Forecasting
+forecasting:
+  enabled: false
+  target: "factor_changes"
+  horizon_days: 1
+
+# Signal output
+output:
+  include_timestamp: true
+  include_factor_values: true
+  include_signal_strength: true

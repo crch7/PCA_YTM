@@ -1,0 +1,40 @@
+
+# ============================================================
+# RISK CONFIGURATION
+# ============================================================
+
+general:
+  confidence_level: 0.99
+  horizon_days: 1
+
+# Historical Value at Risk
+var:
+  enabled: true
+  method: "historical"
+  confidence_level: 0.99
+  horizon_days: 1
+  lookback_days: 252
+
+# PCA factor risk
+factor_risk:
+  enabled: true
+  components: 3
+
+  metrics:
+    - "factor_exposure"
+    - "factor_volatility"
+    - "factor_contribution"
+
+# Interest rate sensitivity
+sensitivity:
+  enabled: true
+
+  metrics:
+    - "dv01"
+    - "key_rate_duration"
+
+# Stress testing
+stress_testing:
+  enabled: false
+
+  scenarios: []

@@ -1,0 +1,59 @@
+
+# ============================================================
+# PCA CONFIGURATION
+# ============================================================
+
+general:
+  n_components: null
+  random_state: 42
+
+# PCA on yield curve levels
+levels:
+  enabled: true
+
+  preprocessing:
+    center: true
+    scale: false
+
+  method:
+    covariance: true
+    solver: "full"
+
+# PCA on daily yield changes
+changes:
+  enabled: true
+  frequency: "daily"
+
+  transformation:
+    method: "first_difference"
+
+  preprocessing:
+    center: true
+    scale: false
+
+  method:
+    covariance: true
+    solver: "full"
+
+# Factor analysis
+factors:
+  components_to_analyze: 3
+
+  interpretation:
+    - "level"
+    - "slope"
+    - "curvature"
+
+# Model validation
+validation:
+  explained_variance: true
+  reconstruction_error: true
+  loading_stability: true
+
+# Temporal analysis
+rolling:
+  enabled: false
+  window_days: 252
+
+expanding:
+  enabled: false

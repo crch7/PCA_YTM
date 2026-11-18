@@ -1,0 +1,63 @@
+
+# ============================================================
+# BACKTEST CONFIGURATION
+# ============================================================
+
+general:
+  enabled: false
+  frequency: "daily"
+
+# Trading universe
+universe:
+  market: "euro_area_fixed_income"
+
+  instruments: []
+
+  # Candidates for future implementation:
+  # - "schatz_futures"
+  # - "bob l_futures"
+  # - "bund_futures"
+
+# Portfolio
+portfolio:
+  initial_capital: 100000
+  currency: "EUR"
+
+  position_sizing: "fixed_fraction"
+
+  max_leverage: 1.0
+
+# Execution
+execution:
+  price_type: "close"
+  execution_delay: 1
+
+# Transaction costs
+costs:
+  enabled: true
+
+  commission: null
+  bid_ask_spread: null
+  slippage: null
+
+# Risk management
+risk_management:
+  max_drawdown: null
+  stop_loss: null
+
+# Performance evaluation
+performance:
+  metrics:
+    - "total_return"
+    - "annualized_return"
+    - "annualized_volatility"
+    - "sharpe_ratio"
+    - "sortino_ratio"
+    - "max_drawdown"
+    - "calmar_ratio"
+    - "turnover"
+
+# Historical evaluation
+evaluation:
+  prevent_lookahead_bias: true
+  chronological_split: true
