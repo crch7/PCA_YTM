@@ -641,7 +641,7 @@ def plot_robpca_outlier_map(outlier_map_df: pd.DataFrame) -> plt.Figure:
 
 
 def plot_rolling_pca_stability(rolling_df: pd.DataFrame) -> plt.Figure:
-    """Compare 252-day rolling Classical vs. Robust PCA stability across stress periods."""
+    """Compare 252-day rolling explained variance between Classical PCA and ROBPCA."""
     cfg = load_config("data.yaml")
     stress_cfg = cfg.get("stress_periods", {})
     short_tags = {
@@ -652,127 +652,77 @@ def plot_rolling_pca_stability(rolling_df: pd.DataFrame) -> plt.Figure:
     }
 
     sns.set_theme(style="whitegrid", context="notebook")
-    fig, axes = plt.subplots(2, 1, figsize=(13.8, 7.6), sharex=True)
+    fig, ax = plt.subplots(figsize=(13.6, 4.9))
 
-    blended_top = mtransforms.blended_transform_factory(axes[0].transData, axes[0].transAxes)
+    blended_top = mtransforms.blended_transform_factory(ax.transData, ax.transAxes)
     for key, spec in stress_cfg.items():
         start_dt = pd.Timestamp(spec["start"])
         end_dt = pd.Timestamp(spec["end"])
         tag, color = short_tags.get(key, (spec.get("label", key), "#95a5a6"))
-        for ax in axes:
-            ax.axvspan(start_dt, end_dt, color=color, alpha=0.14, zorder=0)
+        ax.axvspan(start_dt, end_dt, color=color, alpha=0.14, zorder=0)
         mid_dt = start_dt + (end_dt - start_dt) / 2
-        axes[0].text(
+        ax.text(
             mid_dt,
             0.97,
             tag,
             transform=blended_top,
             ha="center",
             va="top",
-            fontsize=8.0,
+            fontsize=8.2,
             fontweight="bold",
             color="#2c3e50",
-            bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "edgecolor": color, "alpha": 0.9},
+            bbox={"boxstyle": "round,pad=0.22", "facecolor": "white", "edgecolor": color, "alpha": 0.9},
         )
 
-    # Top panel: Rolling explained variance (%) — Classical vs. ROBPCA.
-    axes[0].plot(
+    ax.plot(
         rolling_df.index,
         rolling_df["Robust_Cum3_Var(%)"],
         color="#2c3e50",
-        lw=1.9,
+        lw=2.0,
         label="ROBPCA Rolling Cum PC1–PC3 (%)",
     )
-    axes[0].plot(
+    ax.plot(
         rolling_df.index,
         rolling_df["Classic_Cum3_Var(%)"],
         color="#e67e22",
-        lw=1.5,
+        lw=1.6,
         linestyle="--",
         label="Classical Rolling Cum PC1–PC3 (%)",
     )
-    axes[0].plot(
+    ax.plot(
         rolling_df.index,
         rolling_df["Robust_PC1_Var(%)"],
         color="#1f77b4",
-        lw=1.8,
+        lw=1.9,
         label="ROBPCA Rolling PC1 (%)",
     )
-    axes[0].plot(
+    ax.plot(
         rolling_df.index,
         rolling_df["Classic_PC1_Var(%)"],
         color="#c0392b",
-        lw=1.5,
+        lw=1.6,
         linestyle="--",
         label="Classical Rolling PC1 (%)",
     )
-    axes[0].set_ylim(45.0, 108.0)
-    axes[0].set_ylabel("Explained Variance (%)")
-    axes[0].set_title(
+
+    ax.set_ylim(45.0, 108.0)
+    ax.set_ylabel("Explained Variance (%)")
+    ax.set_xlabel("Rolling Window End Date")
+    ax.set_title(
         "252-Day Rolling Explained Variance: Classical PCA vs. ROBPCA",
-        fontsize=12,
+        fontsize=12.2,
         fontweight="bold",
     )
-    axes[0].legend(loc="lower right", ncol=2, frameon=True, fontsize=8.5)
-
-    # Bottom panel: Rolling loading stability (Mean Cos3 and Cos PC3) — Classical vs. ROBPCA.
-    axes[1].plot(
-        rolling_df.index,
-        rolling_df["Robust_Mean_Cos3"],
-        color="#1f77b4",
-        lw=1.9,
-        label="ROBPCA Mean Cos(PC1–PC3)",
-    )
-    axes[1].plot(
-        rolling_df.index,
-        rolling_df["Classic_Mean_Cos3"],
-        color="#c0392b",
-        lw=1.6,
-        linestyle="--",
-        label="Classical Mean Cos(PC1–PC3)",
-    )
-    axes[1].plot(
-        rolling_df.index,
-        rolling_df["Robust_Cos_PC3"],
-        color="#16a085",
-        lw=1.4,
-        alpha=0.88,
-        label="ROBPCA Cos(PC3 Curvature)",
-    )
-    axes[1].plot(
-        rolling_df.index,
-        rolling_df["Classic_Cos_PC3"],
-        color="#e67e22",
-        lw=1.4,
-        linestyle=":",
-        alpha=0.92,
-        label="Classical Cos(PC3 Curvature)",
-    )
-    axes[1].axhline(0.90, color="#7f8c8d", linestyle=":", linewidth=1.0, label="0.90 stability threshold")
-
-    min_cos = float(
-        rolling_df[
-            ["Robust_Mean_Cos3", "Classic_Mean_Cos3", "Robust_Cos_PC3", "Classic_Cos_PC3"]
-        ].min().min()
-    )
-    axes[1].set_ylim(max(0.0, min_cos - 0.10), 1.05)
-    axes[1].set_ylabel("Cosine Similarity vs. ROBPCA Reference")
-    axes[1].set_xlabel("Rolling Window End Date")
-    axes[1].set_title(
-        "252-Day Rolling Factor Stability: Classical PCA vs. ROBPCA",
-        fontsize=12,
-        fontweight="bold",
-    )
-    axes[1].xaxis.set_major_locator(mdates.YearLocator(2))
-    axes[1].xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
-    axes[1].legend(loc="lower right", ncol=2, frameon=True, fontsize=8.4)
+    ax.xaxis.set_major_locator(mdates.YearLocator(2))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    ax.legend(loc="lower right", ncol=2, frameon=True, fontsize=8.8)
 
     fig.tight_layout()
     return fig
 
 
 def plot_stress_periods_comparison(stress_summary: pd.DataFrame) -> plt.Figure:
-    """Compare in-stress Classical vs. Robust PCA stability and variance across crises."""
+    """Compare in-stress Classical PCA vs. ROBPCA loading alignment and variance across crises."""
     short_names = {
         "Global Financial Crisis (2008-2009)": "GFC\n2008–09",
         "Euro Sovereign Debt Crisis (2011-2012)": "Euro Debt\n2011–12",
@@ -781,45 +731,46 @@ def plot_stress_periods_comparison(stress_summary: pd.DataFrame) -> plt.Figure:
     }
     labels = [short_names.get(idx, idx) for idx in stress_summary.index]
     x = np.arange(len(labels))
-    width = 0.19
 
     sns.set_theme(style="whitegrid", context="notebook")
-    fig, axes = plt.subplots(1, 2, figsize=(14.8, 5.4))
+    fig, axes = plt.subplots(1, 2, figsize=(14.8, 5.2))
 
-    # Left panel: Loading stability inside each crisis (Classical PCA vs. ROBPCA).
+    # Left panel: Average loading similarity (PC1-PC3, %) — Classical PCA vs. ROBPCA.
+    w_left = 0.34
     stab_specs = [
-        ("Classic_Mean_Cos3", "Classic Mean Cos(PC1–3)", "#c0392b"),
-        ("Robust_Mean_Cos3", "ROBPCA Mean Cos(PC1–3)", "#1f77b4"),
-        ("Classic_Krzanowski_S", "Classic Krzanowski S", "#e67e22"),
-        ("Robust_Krzanowski_S", "ROBPCA Krzanowski S", "#27ae60"),
+        ("Classic_Mean_Cos3", "Classical PCA", "#c0392b"),
+        ("Robust_Mean_Cos3", "ROBPCA", "#1f77b4"),
     ]
     for k_idx, (col, lbl, color) in enumerate(stab_specs):
-        offset = (k_idx - 1.5) * width
-        vals = stress_summary[col].values
-        bars = axes[0].bar(x + offset, vals, width=width, label=lbl, color=color, alpha=0.88)
-        for bar, val in zip(bars, vals):
+        offset = (k_idx - 0.5) * w_left
+        vals_pct = 100.0 * stress_summary[col].values
+        bars = axes[0].bar(x + offset, vals_pct, width=w_left, label=lbl, color=color, alpha=0.88)
+        for bar, val in zip(bars, vals_pct):
             axes[0].text(
                 bar.get_x() + bar.get_width() / 2.0,
-                val + 0.018,
-                f"{val:.2f}",
+                val + 1.8,
+                f"{val:.1f}%",
                 ha="center",
                 va="bottom",
-                fontsize=7.6,
+                fontsize=8.6,
+                fontweight="bold",
+                color="#2c3e50",
             )
 
-    axes[0].axhline(0.90, color="#7f8c8d", linestyle=":", linewidth=1.0)
-    axes[0].set_ylim(0.0, 1.24)
+    axes[0].axhline(90.0, color="#7f8c8d", linestyle=":", linewidth=1.1, label="90% stability reference")
+    axes[0].set_ylim(0.0, 118.0)
     axes[0].set_xticks(x)
     axes[0].set_xticklabels(labels)
-    axes[0].set_ylabel("Subspace Alignment vs. ROBPCA Reference")
+    axes[0].set_ylabel("Loading Similarity vs. Reference (%)")
     axes[0].set_title(
-        "In-Crisis Factor Stability: Classical PCA vs. ROBPCA",
-        fontsize=11.8,
+        "In-Crisis Loading Stability (Avg. PC1–PC3): Classical vs. ROBPCA",
+        fontsize=11.5,
         fontweight="bold",
     )
-    axes[0].legend(loc="upper center", ncol=2, frameon=True, fontsize=8.3)
+    axes[0].legend(loc="upper center", ncol=3, frameon=True, fontsize=8.4)
 
     # Right panel: Variance concentration (PC1 and Cum 3PC) — Classical vs. ROBPCA.
+    width = 0.19
     var_specs = [
         ("Classic_PC1_Var(%)", "Classic PC1 (%)", "#c0392b"),
         ("Robust_PC1_Var(%)", "ROBPCA PC1 (%)", "#1f77b4"),
