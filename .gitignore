@@ -29,7 +29,7 @@ env/
 data/raw/*
 data/interim/*
 data/processed/*
-
+*.csv
 # Preserve folder structure
 !data/raw/.gitkeep
 !data/interim/.gitkeep
