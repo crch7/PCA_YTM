@@ -133,3 +133,17 @@ Large raw and processed datasets will not be committed to Git by default.
 **Rationale:**
 
 The project should be reproducible across different computers and development environments.
+
+## Decision 011 — Butterfly Relative Value Strategy (`2Y–5Y–10Y`) & Future Roadmap
+
+**Status:** Accepted
+
+**Decision:**
+
+Implement Section 7 as a controlled three-way comparison (`Naive 50/50 DV01`, `Classic PCA`, `ROBPCA` with `k=3` subspace consistency and `(SD, OD)` ablation) over the `2Y–5Y–10Y` butterfly, using `W_PCA = W_OU = 252`, `W_z = 63` (robust `MAD_63`), exact continuous-compounding NSS pricing, spliced `EONIA`/`€STR` (`ACT/360`) repo financing, conservative `max(EWMA, Std_63)` sizing, a `5%` DV01 no-rebalance band, and `execution_delay = 1`.
+
+**Empirical Findings & Next Steps:**
+
+- Dynamic PCA/ROBPCA hedging cuts `PC1+PC2` variance leakage from `13.71%` (`Naive`) down to `2.80%` (`Classic PCA`) and `7.43%` (`ROBPCA`), and `ROBPCA (No Veto)` doubles gross PnL (`+8,166 EUR` vs. `+3,821 EUR`).
+- However, NSS smoothing, discrete ROBPCA subset turnover (`182` rebalances), and the counterproductive *Bad Leverage* veto (`+1,827 EUR` foregone) keep net returns below zero at `c = 0.15 bps` (`breakeven c* = 0.0908 bps`).
+- **Next steps:** integrate real-time / unsmoothed market data feeds (Eurex futures, `€STR` swaps, or MTS bond quotes) to capture real microstructural edge, suppress intra-trade ROBPCA rebalancing turnover, and use `OD` dislocations as opportunistic triggers rather than vetoes.

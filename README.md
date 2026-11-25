@@ -106,9 +106,16 @@ Further information is available in the `docs/` directory:
 
 ## Development Status
 
-**Current stage:** Project setup and architectural design.
+**Current stage:** Complete end-to-end research pipeline implemented (`data`, `curve`, `pca`, `stats`, `risk`, `signals`, `backtest`, `viz`), including the `2Y–5Y–10Y` PCA/ROBPCA-neutral butterfly relative-value backtest (`2004–2026`).
 
-The initial development stages will focus on ECB data acquisition, yield curve construction and PCA analysis.
+## Next Steps & Future Improvements
+
+Based on the empirical findings from Section 7 of `notebooks/pca_euro_yield_curve.ipynb`, future iterations to turn gross factor alpha (`+8,166 EUR` in `ROBPCA (No Veto)`) into net executable edge focus on:
+
+1. **Real-Time & Unsmoothed Market Data Sources:** Replace daily ECB Nelson-Siegel-Svensson smoothed spot curves with live or intraday unsmoothed quotes—such as Eurex government bond futures (*Schatz*, *Bobl*, *Bund*), `€STR` OIS swaps, or dealer/MTS cash bond feeds—to capture genuine microstructural rich/cheap dislocations above the `~0.09 bps` breakeven half-spread.
+2. **Eliminate Discrete ROBPCA Rebalancing Turnover:** Freeze hedge weights during open trades (or smooth ROBPCA covariance estimation across rolling windows) to eliminate the `182` intra-trade rebalances caused by discrete `75%` subset jumps.
+3. **Exploit Instead of Vetoing Orthogonal Dislocations (`OD`):** Ablation analysis proved that vetoing *Bad Leverage* days forewent `+1,827 EUR` across 6 trades (`83.3%` hit ratio); future signal rules should treat high-`OD` localized kinks as primary curvature entry opportunities rather than exclusions.
+4. **Cross-Credit Sovereign Fragmentation (`AAA` vs. `All-Rated`):** Extend `data/` to ingest the ECB `All-Rated` yield curve alongside `AAA` to model sovereign spread factors and hedged peripheral-vs-core relative value.
 
 ## Authors
  - Anxo Brandan Herrera Castro

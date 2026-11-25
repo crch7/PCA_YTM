@@ -1,10 +1,9 @@
-
 # ============================================================
 # SIGNAL GENERATION CONFIGURATION
 # ============================================================
 
 general:
-  enabled: false
+  enabled: true
   frequency: "daily"
 
 # PCA factor inputs
@@ -14,18 +13,45 @@ inputs:
     - "pc2"
     - "pc3"
 
+# Ornstein-Uhlenbeck process estimation
+ou:
+  window_days: 252
+  kendall_correction: true
+  min_half_life_days: 2.0
+  max_half_life_days: 45.0
+
+# Tactical signal standardization
+zscore:
+  window_days: 63
+  method: "robust_mad"
+  min_scale_bps: 0.01
+  mad_fallback_threshold_bps: 0.001
+
+# Trading signal thresholds
+thresholds:
+  entry_z: 2.0
+  exit_z: 0.25
+  stop_z: 3.5
+  time_stop_half_lives: 3.0
+
+# Conservative volatility estimator for sizing
+sizing_vol:
+  ewma_lambda: 0.94
+  std_window_days: 63
+  min_vol_bps: 0.05
+
 # Candidate signal families
 strategies:
   mean_reversion:
-    enabled: false
-    lookback_days: 20
+    enabled: true
+    lookback_days: 63
 
   momentum:
     enabled: false
     lookback_days: 20
 
   relative_value:
-    enabled: false
+    enabled: true
 
 # Forecasting
 forecasting:
