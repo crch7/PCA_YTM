@@ -40,6 +40,13 @@ sizing_vol:
   std_window_days: 63
   min_vol_bps: 0.05
 
+# Iteration 2 (V2) structural refinements
+v2_refinement:
+  zscore_window_days: 126
+  stop_z: 6.0
+  rt_cost_hurdle_multiple: 7.0
+  use_bad_leverage_veto: false
+
 # Candidate signal families
 strategies:
   mean_reversion:

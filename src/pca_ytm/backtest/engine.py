@@ -1,4 +1,4 @@
-"""Event-driven butterfly backtesting engine with execution delay, repo financing, and rebalancing bands."""
+"""Event-driven butterfly backtesting engine with execution delay, repo financing, and locked-weight exits."""
 
 from __future__ import annotations
 
@@ -44,13 +44,24 @@ def run_butterfly_backtest(
     time_stop_mult: float = 3.0,
     no_rebalance_band: float = 0.05,
     half_spread_bps: float = 0.15,
+    lock_exit_weights: bool = False,
+    exit_z_window: int = 126,
 ) -> BacktestResult:
-    """Run a strict no-look-ahead (execution_delay=1) financed ZCB butterfly backtest."""
+    """Run a strict no-look-ahead (execution_delay=1) financed ZCB butterfly backtest.
+
+    When lock_exit_weights=True (V2 mode), exit and stop Z-scores for an open position are
+    evaluated on the spread projected with the trade's locked entry weights d_{t_open},
+    preventing rolling eigenvector jitter from triggering phantom stops or premature exits.
+    """
     common_dates = signals_df.index.intersection(df_wide_pct.index).sort_values()
     if len(common_dates) < 3:
         raise ValueError("Need at least 3 aligned trading dates to run backtest.")
 
     sig_aligned = signals_df.loc[common_dates]
+    wide_full_sorted = df_wide_pct.sort_index()
+    wide_leg_bps_full = wide_full_sorted[list(legs)].to_numpy(dtype=float) * 100.0
+    full_date_to_idx = {d: idx for idx, d in enumerate(wide_full_sorted.index)}
+
     wide_aligned = df_wide_pct.loc[common_dates]
     repo_aligned = overnight_rate_pct.reindex(common_dates).ffill().bfill().to_numpy(dtype=float)
 
@@ -68,7 +79,6 @@ def run_butterfly_backtest(
     base_taus = np.array([TENOR_TO_YEARS[leg] for leg in legs], dtype=float)
     target_daily_dollar_vol = (initial_capital * target_annual_vol) / np.sqrt(252.0)
 
-    # Pre-extract signal columns as NumPy arrays for speed.
     z_arr = sig_aligned["z_score"].to_numpy(dtype=float)
     ds_arr = sig_aligned["d_S"].to_numpy(dtype=float)
     dl_arr = sig_aligned["d_L"].to_numpy(dtype=float)
@@ -77,15 +87,14 @@ def run_butterfly_backtest(
     well_cond_arr = sig_aligned["well_conditioned"].to_numpy(dtype=bool)
     can_enter_arr = sig_aligned["can_enter"].to_numpy(dtype=bool)
 
-    # Portfolio state.
     pos_dir = 0
     notionals = np.zeros(3, dtype=float)
+    locked_d_vec = np.array([-0.5, 1.0, -0.5], dtype=float)
     taus = base_taus.copy()
     days_held = 0
     max_hold_days = 0
     pending_order: dict[str, object] | None = None
 
-    # Active trade accumulator.
     trade_meta: dict[str, object] = {}
     trades_list: list[dict[str, object]] = []
     daily_rows: list[dict[str, object]] = []
@@ -153,20 +162,25 @@ def run_butterfly_backtest(
             trade_meta["curve_pnl"] += day_curve_pnl
 
         # Step 2: Compute pre-execution closing yields & DV01s at t_k and execute pending_order.
-        y_close_k = np.array(
-            [
-                evaluate_curve_at_maturity_pct(
-                    float(taus[j]), nss_row=nss_curr, yield_row_pct=y_row_curr, tenor_years=all_tenor_years
-                )
-                for j in range(3)
-            ],
-            dtype=float,
-        )
-        unit_dv01_k = np.array(
-            [float(zcb_dv01_from_yield_pct(y_close_k[j], float(taus[j]))) for j in range(3)],
-            dtype=float,
-        )
-        dv01_pre = notionals * unit_dv01_k
+        if pos_dir != 0 or pending_order is not None:
+            y_close_k = np.array(
+                [
+                    evaluate_curve_at_maturity_pct(
+                        float(taus[j]), nss_row=nss_curr, yield_row_pct=y_row_curr, tenor_years=all_tenor_years
+                    )
+                    for j in range(3)
+                ],
+                dtype=float,
+            )
+            unit_dv01_k = np.array(
+                [float(zcb_dv01_from_yield_pct(y_close_k[j], float(taus[j]))) for j in range(3)],
+                dtype=float,
+            )
+            dv01_pre = notionals * unit_dv01_k
+        else:
+            y_close_k = np.zeros(3, dtype=float)
+            unit_dv01_k = np.zeros(3, dtype=float)
+            dv01_pre = np.zeros(3, dtype=float)
 
         dv01_turnover = 0.0
         rebalanced_today = False
@@ -194,11 +208,11 @@ def run_butterfly_backtest(
                 )
                 direction = int(pending_order["direction"])
                 belly_budget = float(pending_order["belly_budget"])
-                w_vec = np.array(
+                locked_d_vec = np.array(
                     [float(pending_order["d_S"]), 1.0, float(pending_order["d_L"])],
                     dtype=float,
                 )
-                target_dv01 = float(direction) * belly_budget * w_vec
+                target_dv01 = float(direction) * belly_budget * locked_d_vec
                 notionals = np.array(
                     [
                         notional_from_dv01_budget(float(target_dv01[j]), float(y_exec[j]), float(taus[j]))
@@ -263,6 +277,10 @@ def run_butterfly_backtest(
                 reb_cost = half_spread_bps * dv01_turnover
                 notionals[0] = new_n_s
                 notionals[2] = new_n_l
+                locked_d_vec = np.array(
+                    [float(pending_order["d_S"]), 1.0, float(pending_order["d_L"])],
+                    dtype=float,
+                )
                 trade_meta["rebalances"] += 1
                 trade_meta["costs"] += reb_cost
                 rebalanced_today = True
@@ -297,10 +315,25 @@ def run_butterfly_backtest(
                         "signal_hl": hl_k,
                     }
             else:
+                if lock_exit_weights:
+                    w_idx = full_date_to_idx[dt]
+                    start_w = max(0, w_idx - exit_z_window + 1)
+                    s_locked = wide_leg_bps_full[start_w : w_idx + 1] @ locked_d_vec
+                    med_l = float(np.median(s_locked))
+                    mad_l = float(1.4826 * np.median(np.abs(s_locked - med_l)))
+                    scale_l = (
+                        max(float(np.std(s_locked, ddof=1)), 0.01)
+                        if mad_l < 1e-3 and len(s_locked) > 1
+                        else max(mad_l, 0.01)
+                    )
+                    z_eval = float((s_locked[-1] - med_l) / scale_l)
+                else:
+                    z_eval = z_k
+
                 exit_reason: str | None = None
-                if (pos_dir == 1 and z_k <= exit_z) or (pos_dir == -1 and z_k >= -exit_z):
+                if (pos_dir == 1 and z_eval <= exit_z) or (pos_dir == -1 and z_eval >= -exit_z):
                     exit_reason = "take_profit"
-                elif (pos_dir == 1 and z_k >= stop_z) or (pos_dir == -1 and z_k <= -stop_z):
+                elif (pos_dir == 1 and z_eval >= stop_z) or (pos_dir == -1 and z_eval <= -stop_z):
                     exit_reason = "stop_loss"
                 elif days_held >= max_hold_days:
                     exit_reason = "time_stop"
@@ -310,7 +343,7 @@ def run_butterfly_backtest(
                         "action": "close",
                         "reason": exit_reason,
                         "signal_date": dt,
-                        "signal_z": z_k,
+                        "signal_z": z_eval,
                     }
                 elif bool(well_cond_arr[k]) and abs(float(dv01_post[1])) > 1e-8:
                     d_s_actual = float(dv01_post[0] / dv01_post[1])
@@ -337,7 +370,7 @@ def run_butterfly_backtest(
                 "dv01_turnover": dv01_turnover,
                 "unfinanced_carry_rolldown": day_unfin_carry,
                 "repo_financing_cost": day_repo_cost,
-                "net_carry_rolldown": day_net_pnl if False else day_net_carry,
+                "net_carry_rolldown": day_net_carry,
                 "curve_shift_pnl": day_curve_pnl,
                 "duration_pnl": day_duration_pnl,
                 "convexity_pnl": day_convexity_pnl,

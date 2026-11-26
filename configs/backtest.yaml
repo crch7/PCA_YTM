@@ -68,3 +68,28 @@ performance:
 evaluation:
   prevent_lookahead_bias: true
   chronological_split: true
+  train_end_date: "2016-12-31"
+  test_start_date: "2017-01-01"
+
+# Iteration 2 (V2) execution mechanics & Rolling Walk-Forward Optimization
+v2_execution:
+  freeze_intra_trade_weights: true
+  no_rebalance_band_dv01: 999.0
+  lock_exit_weights: true
+  exit_z_window_days: 126
+
+walk_forward:
+  train_years: 4
+  step_years: 1
+  entry_z_grid:
+    - 1.75
+    - 2.00
+    - 2.25
+    - 2.50
+  hurdle_grid:
+    - 3.0
+    - 5.0
+    - 7.0
+    - 9.0
+  min_train_trades: 3
+  allow_defensive: true

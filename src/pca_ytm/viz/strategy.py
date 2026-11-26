@@ -9,13 +9,21 @@ import pandas as pd
 import seaborn as sns
 
 from pca_ytm.backtest.engine import BacktestResult
+from pca_ytm.backtest.walk_forward import WalkForwardResult
 from pca_ytm.viz.curves import _shade_regimes
 
 MODEL_COLORS = {
     "Naive": "#7f8c8d",
+    "Naive V2": "#7f8c8d",
+    "Naive WFO": "#7f8c8d",
     "Classic PCA": "#1f77b4",
+    "Classic PCA V2": "#1f77b4",
+    "Classic PCA WFO": "#1f77b4",
     "ROBPCA (No Veto)": "#8e44ad",
     "ROBPCA": "#d35400",
+    "ROBPCA V2": "#d35400",
+    "ROBPCA WFO": "#d35400",
+    "ROBPCA V1": "#95a5a6",
     "ROBPCA (With Bad-Leverage Veto)": "#d35400",
 }
 
@@ -378,4 +386,233 @@ def plot_pnl_attribution_and_cost_sensitivity(
     ax_cost.legend(loc="upper right", fontsize=8.4)
 
     plt.tight_layout()
+    return fig
+
+
+def plot_v1_vs_v2_comparison(
+    v1_reference: BacktestResult,
+    v2_results: dict[str, BacktestResult],
+    train_test_df: pd.DataFrame,
+    v2_cost_sens_df: pd.DataFrame,
+    v2_breakeven: pd.Series,
+    split_date: str = "2017-01-01",
+    base_half_spread: float = 0.15,
+) -> plt.Figure:
+    """Plot V2 equity curves with Train/OOS split, drawdowns, split PnL bars, and V2 breakeven c*."""
+    sns.set_theme(style="whitegrid", context="notebook")
+    fig = plt.figure(figsize=(14.6, 9.6))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.15, 1.0], hspace=0.34, wspace=0.24)
+
+    ax_eq = fig.add_subplot(gs[0, :])
+    ax_split = fig.add_subplot(gs[1, 0])
+    ax_cost = fig.add_subplot(gs[1, 1])
+
+    end_dt = max(bt.daily_df.index.max() for bt in v2_results.values())
+    _shade_regimes(ax_eq, end_dt)
+
+    # Plot V1 reference as subtle dotted baseline.
+    df_v1 = v1_reference.daily_df
+    ax_eq.plot(
+        df_v1.index,
+        100.0 * df_v1["cum_net_pnl"] / v1_reference.initial_capital,
+        color="#95a5a6",
+        linestyle=":",
+        linewidth=1.4,
+        label=f"{v1_reference.model_name} (V1 Baseline)",
+    )
+
+    for model_name, bt in v2_results.items():
+        df = bt.daily_df
+        color = MODEL_COLORS.get(model_name, "#2c3e50")
+        ls = "--" if "Naive" in model_name else "-"
+        lw = 2.2 if "PCA" in model_name else 1.5
+        ret_pct = 100.0 * df["cum_net_pnl"] / bt.initial_capital
+        ax_eq.plot(df.index, ret_pct, label=model_name, color=color, linestyle=ls, linewidth=lw)
+
+    split_ts = pd.Timestamp(split_date)
+    ax_eq.axvline(split_ts, color="#c0392b", linestyle="-.", linewidth=1.6, label="Train / Test OOS Split (2017-01-01)")
+    ax_eq.axhline(0.0, color="black", linewidth=0.8, alpha=0.6)
+    ax_eq.set_title(
+        "Iteration V2 Cumulative Net Excess Return (% of €100k, Repo-Financed, c = 0.15 bps): In-Sample vs. Out-of-Sample",
+        fontsize=11.8,
+        fontweight="bold",
+    )
+    ax_eq.set_ylabel("Net Excess Return (%)")
+    ax_eq.xaxis.set_major_locator(mdates.YearLocator(2))
+    ax_eq.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    ax_eq.legend(loc="lower left", ncol=3, fontsize=8.8)
+
+    # Panel B (bottom-left): Net PnL across Train, Test OOS, and Full Sample.
+    piv_pnl = train_test_df["Total_Net_PnL_(EUR)"].unstack("Model")
+    models_order = [m for m in v2_results.keys() if m in piv_pnl.columns]
+    piv_pnl = piv_pnl[models_order]
+    x = np.arange(len(piv_pnl.index))
+    w = 0.25
+    for idx, m_col in enumerate(models_order):
+        offset = (idx - (len(models_order) - 1) / 2.0) * w
+        ax_split.bar(
+            x + offset,
+            piv_pnl[m_col],
+            width=w,
+            color=MODEL_COLORS.get(m_col, "#2c3e50"),
+            alpha=0.88,
+            label=m_col,
+        )
+    ax_split.axhline(0.0, color="black", linewidth=0.8)
+    ax_split.set_xticks(x)
+    ax_split.set_xticklabels(piv_pnl.index, fontsize=9.0)
+    ax_split.set_ylabel("Total Net PnL (EUR)")
+    ax_split.set_title("V2 Net PnL: Train (2005–2016) vs. Test OOS (2017–2026)", fontsize=11.2, fontweight="bold")
+    ax_split.legend(loc="best", fontsize=8.5)
+
+    # Panel C (bottom-right): V2 Cost sensitivity and breakeven c*.
+    for model_name, grp in v2_cost_sens_df.groupby("Model", sort=False):
+        color = MODEL_COLORS.get(model_name, "#2c3e50")
+        ls = "--" if "Naive" in model_name else "-"
+        c_star = v2_breakeven.get(model_name, np.nan)
+        lbl = f"{model_name} (c*={c_star:.2f} bps)" if np.isfinite(c_star) else model_name
+        ax_cost.plot(
+            grp["Half_Spread_bps"],
+            grp["Sharpe_Ratio"],
+            marker="o",
+            markersize=4.5,
+            linewidth=1.9,
+            linestyle=ls,
+            color=color,
+            label=lbl,
+        )
+    ax_cost.axhline(0.0, color="black", linewidth=0.9)
+    ax_cost.axvline(
+        base_half_spread,
+        color="#7f8c8d",
+        linestyle="--",
+        linewidth=1.2,
+        label=f"Market Half-Spread ({base_half_spread:.2f} bps)",
+    )
+    ax_cost.set_xlabel("Half-Spread Cost per Leg $c$ (bps of DV01)")
+    ax_cost.set_ylabel("Net Excess Sharpe Ratio")
+    ax_cost.set_title("V2 Cost Sensitivity & Breakeven Half-Spread $c^*$", fontsize=11.2, fontweight="bold")
+    ax_cost.legend(loc="upper right", fontsize=8.4)
+
+    return fig
+
+
+def plot_walk_forward_results(
+    v1_reference: BacktestResult,
+    wfo_results: dict[str, WalkForwardResult],
+    wfo_cost_sens_df: pd.DataFrame,
+    wfo_breakeven: pd.Series,
+    base_half_spread: float = 0.15,
+) -> plt.Figure:
+    """Plot 100% OOS Walk-Forward equity curves, annual parameter/CASH heatmap, and cost sensitivity."""
+    sns.set_theme(style="whitegrid", context="notebook")
+    fig = plt.figure(figsize=(15.0, 9.8))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.15, 1.0], width_ratios=[1.35, 1.0], hspace=0.36, wspace=0.24)
+
+    ax_eq = fig.add_subplot(gs[0, :])
+    ax_heat = fig.add_subplot(gs[1, 0])
+    ax_cost = fig.add_subplot(gs[1, 1])
+
+    first_oos_dt = min(res.oos_backtest.daily_df.index.min() for res in wfo_results.values())
+    end_dt = max(res.oos_backtest.daily_df.index.max() for res in wfo_results.values())
+    _shade_regimes(ax_eq, end_dt)
+
+    # Rebase V1 reference to the start of the OOS window for direct apples-to-apples comparison.
+    df_v1 = v1_reference.daily_df.loc[first_oos_dt:]
+    v1_rebased_pct = 100.0 * (df_v1["cum_net_pnl"] - df_v1["cum_net_pnl"].iloc[0]) / v1_reference.initial_capital
+    ax_eq.plot(
+        df_v1.index,
+        v1_rebased_pct,
+        color="#95a5a6",
+        linestyle=":",
+        linewidth=1.5,
+        label=f"{v1_reference.model_name} (V1 Rebased {first_oos_dt.year}–{end_dt.year})",
+    )
+
+    for model_name, res in wfo_results.items():
+        df = res.oos_backtest.daily_df
+        color = MODEL_COLORS.get(model_name, "#2c3e50")
+        ls = "--" if "Naive" in model_name else "-"
+        lw = 2.2 if "PCA" in model_name else 1.5
+        ret_pct = 100.0 * df["cum_net_pnl"] / res.oos_backtest.initial_capital
+        ax_eq.plot(df.index, ret_pct, label=model_name, color=color, linestyle=ls, linewidth=lw)
+
+    ax_eq.axhline(0.0, color="black", linewidth=0.8, alpha=0.6)
+    ax_eq.set_xlim(first_oos_dt, end_dt)
+    ax_eq.set_title(
+        f"Rolling Walk-Forward (4Y Train -> 1Y OOS): 100% Out-of-Sample Net Excess Return ({first_oos_dt.year}–{end_dt.year}, c = {base_half_spread:.2f} bps)",
+        fontsize=11.8,
+        fontweight="bold",
+    )
+    ax_eq.set_ylabel("Net Excess Return (%)")
+    ax_eq.xaxis.set_major_locator(mdates.YearLocator(2))
+    ax_eq.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    ax_eq.legend(loc="lower left", ncol=2, fontsize=8.8)
+
+    # Panel B (bottom-left): Annual Walk-Forward Regime Activation & Selected (entry_z / hurdle_eta) Heatmap.
+    model_names = list(wfo_results.keys())
+    years = list(next(iter(wfo_results.values())).fold_schedule_df.index)
+    heat_vals = np.zeros((len(model_names), len(years)), dtype=float)
+    annot_mat = np.empty((len(model_names), len(years)), dtype=object)
+
+    for r_idx, m_name in enumerate(model_names):
+        f_df = wfo_results[m_name].fold_schedule_df
+        for c_idx, yr in enumerate(years):
+            row = f_df.loc[yr]
+            if bool(row["Active"]):
+                eta = float(row["Selected_Hurdle_Mult"])
+                z_e = float(row["Selected_Entry_Z"])
+                heat_vals[r_idx, c_idx] = eta
+                annot_mat[r_idx, c_idx] = f"{z_e:.2g}\n/{int(eta)}x"
+            else:
+                heat_vals[r_idx, c_idx] = 0.0
+                annot_mat[r_idx, c_idx] = "CASH"
+
+    sns.heatmap(
+        heat_vals,
+        ax=ax_heat,
+        cmap="YlGnBu",
+        vmin=0.0,
+        vmax=9.0,
+        annot=annot_mat,
+        fmt="",
+        annot_kws={"size": 7.4},
+        cbar_kws={"label": "Selected Hurdle η (0 = Defensive CASH)"},
+        xticklabels=[str(y)[2:] for y in years],
+        yticklabels=model_names,
+        linewidths=0.5,
+        linecolor="#ecf0f1",
+    )
+    ax_heat.set_title("Annual WFO Parameter Schedule ($z_{entry}$ / $\\eta$ or Defensive CASH)", fontsize=11.0, fontweight="bold")
+    ax_heat.set_xlabel("Out-of-Sample Test Year (20XX)")
+
+    # Panel C (bottom-right): 100% OOS Cost sensitivity and breakeven c*.
+    for model_name, grp in wfo_cost_sens_df.groupby("Model", sort=False):
+        color = MODEL_COLORS.get(model_name, "#2c3e50")
+        ls = "--" if "Naive" in model_name else "-"
+        c_star = wfo_breakeven.get(model_name, np.nan)
+        lbl = f"{model_name} (c*={c_star:.2f} bps)" if np.isfinite(c_star) else model_name
+        ax_cost.plot(
+            grp["Half_Spread_bps"],
+            grp["Sharpe_Ratio"],
+            marker="o",
+            markersize=4.5,
+            linewidth=1.9,
+            linestyle=ls,
+            color=color,
+            label=lbl,
+        )
+    ax_cost.axhline(0.0, color="black", linewidth=0.9)
+    ax_cost.axvline(
+        base_half_spread,
+        color="#7f8c8d",
+        linestyle="--",
+        linewidth=1.2,
+        label=f"Market Half-Spread ({base_half_spread:.2f} bps)",
+    )
+    ax_cost.set_xlabel("Half-Spread Cost per Leg $c$ (bps of DV01)")
+    ax_cost.set_ylabel("100% OOS Net Excess Sharpe Ratio")
+    ax_cost.set_title("WFO Cost Sensitivity & Breakeven Half-Spread $c^*$", fontsize=11.0, fontweight="bold")
+    ax_cost.legend(loc="upper right", fontsize=8.4)
+
     return fig

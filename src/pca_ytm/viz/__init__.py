@@ -25,6 +25,8 @@ from pca_ytm.viz.strategy import (
     plot_equity_curves_and_drawdowns,
     plot_pnl_attribution_and_cost_sensitivity,
     plot_signal_and_bad_leverage_veto,
+    plot_v1_vs_v2_comparison,
+    plot_walk_forward_results,
 )
 
 __all__ = [
@@ -46,6 +48,8 @@ __all__ = [
     "plot_signal_and_bad_leverage_veto",
     "plot_spreads_and_butterflies",
     "plot_stress_periods_comparison",
+    "plot_v1_vs_v2_comparison",
+    "plot_walk_forward_results",
     "plot_yield_curve_heatmap",
     "plot_yield_history_with_regimes",
 ]

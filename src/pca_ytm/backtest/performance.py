@@ -241,3 +241,43 @@ def run_cost_sensitivity_analysis(
     sens_df = pd.DataFrame(rows)
     breakeven_series = pd.Series(breakeven, name="Breakeven_Half_Spread_(bps)")
     return sens_df, breakeven_series
+
+
+def summarize_exit_reasons(bt_result: BacktestResult) -> pd.DataFrame:
+    """Aggregate trade-level outcomes by exit_reason for forensic diagnostics."""
+    tdf = bt_result.trades_df
+    if tdf.empty:
+        return pd.DataFrame()
+
+    grp = tdf.groupby("exit_reason").agg(
+        Trades=("net_pnl", "count"),
+        Avg_Hold_Days=("holding_days", "mean"),
+        Avg_Rebalances=("rebalances", "mean"),
+        Gross_PnL_EUR=("gross_pnl", "sum"),
+        Costs_EUR=("costs", "sum"),
+        Net_PnL_EUR=("net_pnl", "sum"),
+        Gross_Hit_Pct=("gross_pnl", lambda s: 100.0 * float((s > 0.0).mean())),
+        Net_Hit_Pct=("net_pnl", lambda s: 100.0 * float((s > 0.0).mean())),
+    )
+    grp.index.name = "Exit_Reason"
+    return grp
+
+
+def build_train_test_comparison_table(
+    results_by_model: dict[str, BacktestResult],
+    train_end: str = "2016-12-31",
+    test_start: str = "2017-01-01",
+) -> pd.DataFrame:
+    """Build chronological Train (2005-2016), Out-of-Sample Test (2017-2026), and Full tables."""
+    splits = [
+        (f"Train (2005–{train_end[:4]})", None, train_end),
+        (f"Test OOS ({test_start[:4]}–Present)", test_start, None),
+        ("Full Sample (2005–Present)", None, None),
+    ]
+    rows: list[dict[str, object]] = []
+    for split_label, s_dt, e_dt in splits:
+        for model_name, bt_res in results_by_model.items():
+            m = compute_performance_metrics(bt_res, start_date=s_dt, end_date=e_dt)
+            if m:
+                rows.append({"Split": split_label, "Model": model_name, **m})
+    return pd.DataFrame(rows).set_index(["Split", "Model"])

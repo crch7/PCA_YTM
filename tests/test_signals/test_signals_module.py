@@ -52,3 +52,37 @@ def test_mad_zero_division_protection_on_flat_yields() -> None:
     assert np.all(np.isfinite(sig_df["z_score"]))
     assert np.all(sig_df["scale_z_bps"] >= 0.01)
     assert np.all(sig_df["sigma_sizing_bps"] >= 0.05)
+
+
+def test_rt_cost_hurdle_filters_small_dislocations() -> None:
+    """Verify V2 round-trip cost multiple hurdle blocks sub-threshold spread moves."""
+    rng = np.random.default_rng(7)
+    dates = pd.bdate_range("2020-01-01", periods=260)
+    # Small stationary noise (~0.2 bps) around mean -> below 7x round-trip cost (~4.2 bps).
+    y5 = 1.00 + 0.002 * rng.normal(size=260)
+    df_wide = pd.DataFrame(
+        {"2Y": np.full(260, 0.80), "5Y": y5, "10Y": np.full(260, 1.20)},
+        index=dates,
+    )
+    w_dates = dates[251:]
+    weights_df = pd.DataFrame(
+        {
+            "d_S": -0.5,
+            "d_M": 1.0,
+            "d_L": -0.5,
+            "well_conditioned": True,
+            "is_bad_leverage": False,
+        },
+        index=w_dates,
+    )
+    sig_v2 = build_butterfly_signals(
+        df_wide,
+        weights_df,
+        w_ou=252,
+        w_z=126,
+        rt_cost_hurdle_multiple=7.0,
+        half_spread_bps=0.15,
+    )
+    assert np.allclose(sig_v2["rt_cost_bps"], 0.60)
+    assert np.allclose(sig_v2["hurdle_bps"], 4.20)
+    assert not bool(sig_v2["can_enter"].any())
