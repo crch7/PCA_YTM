@@ -498,36 +498,45 @@ def plot_v1_vs_v2_comparison(
 
 
 def plot_walk_forward_results(
-    v1_reference: BacktestResult,
+    v1_reference: BacktestResult | None,
     wfo_results: dict[str, WalkForwardResult],
     wfo_cost_sens_df: pd.DataFrame,
     wfo_breakeven: pd.Series,
     base_half_spread: float = 0.15,
 ) -> plt.Figure:
-    """Plot 100% OOS Walk-Forward equity curves, annual parameter/CASH heatmap, and cost sensitivity."""
+    """Plot 100% OOS Walk-Forward equity curves, optional drawdown, parameter heatmap, and cost sensitivity."""
     sns.set_theme(style="whitegrid", context="notebook")
-    fig = plt.figure(figsize=(15.0, 9.8))
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.15, 1.0], width_ratios=[1.35, 1.0], hspace=0.36, wspace=0.24)
-
-    ax_eq = fig.add_subplot(gs[0, :])
-    ax_heat = fig.add_subplot(gs[1, 0])
-    ax_cost = fig.add_subplot(gs[1, 1])
-
     first_oos_dt = min(res.oos_backtest.daily_df.index.min() for res in wfo_results.values())
     end_dt = max(res.oos_backtest.daily_df.index.max() for res in wfo_results.values())
-    _shade_regimes(ax_eq, end_dt)
 
-    # Rebase V1 reference to the start of the OOS window for direct apples-to-apples comparison.
-    df_v1 = v1_reference.daily_df.loc[first_oos_dt:]
-    v1_rebased_pct = 100.0 * (df_v1["cum_net_pnl"] - df_v1["cum_net_pnl"].iloc[0]) / v1_reference.initial_capital
-    ax_eq.plot(
-        df_v1.index,
-        v1_rebased_pct,
-        color="#95a5a6",
-        linestyle=":",
-        linewidth=1.5,
-        label=f"{v1_reference.model_name} (V1 Rebased {first_oos_dt.year}–{end_dt.year})",
-    )
+    if v1_reference is None:
+        fig = plt.figure(figsize=(15.0, 11.4))
+        gs = fig.add_gridspec(3, 2, height_ratios=[1.15, 0.72, 1.0], width_ratios=[1.35, 1.0], hspace=0.38, wspace=0.24)
+        ax_eq = fig.add_subplot(gs[0, :])
+        ax_dd = fig.add_subplot(gs[1, :], sharex=ax_eq)
+        ax_heat = fig.add_subplot(gs[2, 0])
+        ax_cost = fig.add_subplot(gs[2, 1])
+        _shade_regimes(ax_eq, end_dt)
+        _shade_regimes(ax_dd, end_dt)
+    else:
+        fig = plt.figure(figsize=(15.0, 9.8))
+        gs = fig.add_gridspec(2, 2, height_ratios=[1.15, 1.0], width_ratios=[1.35, 1.0], hspace=0.36, wspace=0.24)
+        ax_eq = fig.add_subplot(gs[0, :])
+        ax_dd = None
+        ax_heat = fig.add_subplot(gs[1, 0])
+        ax_cost = fig.add_subplot(gs[1, 1])
+        _shade_regimes(ax_eq, end_dt)
+
+        df_v1 = v1_reference.daily_df.loc[first_oos_dt:]
+        v1_rebased_pct = 100.0 * (df_v1["cum_net_pnl"] - df_v1["cum_net_pnl"].iloc[0]) / v1_reference.initial_capital
+        ax_eq.plot(
+            df_v1.index,
+            v1_rebased_pct,
+            color="#95a5a6",
+            linestyle=":",
+            linewidth=1.5,
+            label=f"{v1_reference.model_name} (V1 Rebased {first_oos_dt.year}–{end_dt.year})",
+        )
 
     for model_name, res in wfo_results.items():
         df = res.oos_backtest.daily_df
@@ -536,6 +545,8 @@ def plot_walk_forward_results(
         lw = 2.2 if "PCA" in model_name else 1.5
         ret_pct = 100.0 * df["cum_net_pnl"] / res.oos_backtest.initial_capital
         ax_eq.plot(df.index, ret_pct, label=model_name, color=color, linestyle=ls, linewidth=lw)
+        if ax_dd is not None:
+            ax_dd.plot(df.index, df["drawdown_pct"], label=model_name, color=color, linestyle=ls, linewidth=1.4)
 
     ax_eq.axhline(0.0, color="black", linewidth=0.8, alpha=0.6)
     ax_eq.set_xlim(first_oos_dt, end_dt)
@@ -547,7 +558,15 @@ def plot_walk_forward_results(
     ax_eq.set_ylabel("Net Excess Return (%)")
     ax_eq.xaxis.set_major_locator(mdates.YearLocator(2))
     ax_eq.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
-    ax_eq.legend(loc="lower left", ncol=2, fontsize=8.8)
+    ax_eq.legend(loc="lower left", ncol=3, fontsize=8.8)
+
+    if ax_dd is not None:
+        ax_dd.axhline(0.0, color="black", linewidth=0.7, alpha=0.5)
+        ax_dd.set_xlim(first_oos_dt, end_dt)
+        ax_dd.set_title("100% Out-of-Sample Underwater Drawdown (%)", fontsize=11.0, fontweight="bold")
+        ax_dd.set_ylabel("Drawdown (%)")
+        ax_dd.xaxis.set_major_locator(mdates.YearLocator(2))
+        ax_dd.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
 
     # Panel B (bottom-left): Annual Walk-Forward Regime Activation & Selected (entry_z / hurdle_eta) Heatmap.
     model_names = list(wfo_results.keys())

@@ -106,11 +106,11 @@ Further information is available in the `docs/` directory:
 
 ## Development Status
 
-**Current stage:** Complete end-to-end research pipeline implemented (`data`, `curve`, `pca`, `stats`, `risk`, `signals`, `backtest`, `viz`), including the `2Y–5Y–10Y` PCA/ROBPCA-neutral butterfly relative-value backtest (`2004–2026`), forensic V1 diagnostics, and the cost-aware Iteration V2 evaluated via **Rolling Walk-Forward Optimization (`4Y -> 1Y`, 100% OOS `2010–2026`)** with positive net excess returns (`Classic PCA WFO: +1,998 EUR, Sharpe +0.21, PF 2.37, c* = 0.454 bps`; `ROBPCA WFO: +685 EUR, PF 1.53, c* = 0.242 bps` vs. `Naive WFO: -501 EUR, c* = 0.097 bps`).
+**Current stage:** Complete end-to-end research pipeline implemented (`data`, `curve`, `pca`, `stats`, `risk`, `signals`, `backtest`, `viz`), culminating in a clean **Rolling Walk-Forward (`4Y -> 1Y`, 100% Out-of-Sample `2010–2026`)** `2Y–5Y–10Y` butterfly strategy (`Classic PCA WFO: +1,998 EUR, Sharpe +0.21, PF 2.37, c* = 0.454 bps`; `ROBPCA WFO: +685 EUR, PF 1.53, c* = 0.242 bps` vs. `Naive WFO: -501 EUR, c* = 0.097 bps`).
 
 ## Next Steps & Future Improvements
 
-While Rolling Walk-Forward V2 achieves positive net OOS returns on ECB zero-coupon curves by enforcing locked-weight exit tracking, an OU-aligned equilibrium window (`W_z = 126`), a catastrophe stop (`6.0 · MAD`), annual defensive cash gating, and a dynamic cost hurdle, trade frequency on Nelson-Siegel-Svensson smoothed curves remains selective (`8–9` high-conviction trades across 17 OOS years). Future work to scale executable alpha focuses on:
+While Rolling Walk-Forward achieves positive net OOS returns on ECB zero-coupon curves by enforcing locked-weight exit tracking, an OU-aligned equilibrium window (`W_z = 126`), a catastrophe stop (`6.0 · MAD`), annual defensive cash gating, and a dynamic cost hurdle, trade frequency on Nelson-Siegel-Svensson smoothed curves remains selective (`8–9` high-conviction trades across 17 OOS years). Future work to scale executable alpha focuses on:
 
 1. **Real-Time & Unsmoothed Market Data Sources:** Connect the V2 engine to live/intraday unsmoothed quotes—such as Eurex government bond futures (*Schatz*, *Bobl*, *Bund*), `€STR` OIS swap butterfly packages, or ISIN-level MTS/Bloomberg cash bond `bid/ask` and repo specialness feeds—to capture daily microstructural dislocations smoothed away by Svensson fitting.
 2. **Smooth Robust Covariance Updating:** Combine ROBPCA clean-subset selection with causal covariance smoothing to merge `Classic PCA`'s minimal variance leakage (`2.80%`) with `ROBPCA`'s crisis and ZLB conditioning resilience (`1.01%` ill-conditioned days).
