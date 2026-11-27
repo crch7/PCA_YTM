@@ -133,3 +133,17 @@ Large raw and processed datasets will not be committed to Git by default.
 **Rationale:**
 
 The project should be reproducible across different computers and development environments.
+
+## Decision 011 — Butterfly Relative Value Strategy (`2Y–5Y–10Y`) & Future Roadmap
+
+**Status:** Accepted
+
+**Decision:**
+
+Implement Section 7 as a clean, controlled three-way comparison (`Naive WFO`, `Classic PCA WFO`, `ROBPCA WFO` with `k=3` subspace consistency) over the `2Y–5Y–10Y` butterfly, using `W_PCA = W_OU = 252`, `W_z = 126` (robust `MAD_126`), exact continuous-compounding NSS pricing, spliced `EONIA`/`€STR` (`ACT/360`) repo financing, conservative `max(EWMA, Std_63)` sizing, frozen intra-trade weights with locked-weight exit tracking (`stop_z = 6.0`, `exit_z = 0.25`, `time_stop = 3 * t_1/2`), `execution_delay = 1`, and annual **Rolling Walk-Forward recalibration** (`4Y train -> 1Y OOS` over `2010–2026`, selecting `(entry_z, hurdle_eta)` by sample-size-shrunk Sharpe with defensive `CASH` hibernation when `Score <= 0`).
+
+**Empirical Findings & Next Steps:**
+
+- Dynamic PCA/ROBPCA hedging cuts `PC1+PC2` variance leakage from `13.71%` (`Naive`) down to `2.80%` (`Classic PCA`) and `7.43%` (`ROBPCA`), lowers ZLB ill-conditioned days from `5.33%` to `1.01%` (`ROBPCA`), and shortens OU median half-life from `42.2d` to `~34.5d`.
+- Across 17 chained OOS years (`2010–2026`) at `c = 0.15 bps`, `Classic PCA WFO` (`+1,998 EUR`, `Sharpe +0.21`, `PF = 2.37`, `MaxDD = -1.51%`, `c* = 0.454 bps`) and `ROBPCA WFO` (`+685 EUR`, `PF = 1.53`, `MaxDD = -2.05%`, `c* = 0.242 bps`) achieve positive net profitability, while `Naive WFO` remains unprofitable (`-501 EUR`, `c* = 0.097 bps`, `MaxDD = -4.19%`).
+- **Next steps:** connect the WFO engine to real-time / unsmoothed market data feeds (Eurex futures, `€STR` OIS swap packages, or ISIN-level MTS/Bloomberg bond quotes) to increase trade frequency and capture microstructural dislocations, apply causal smoothing to ROBPCA covariances, and extend to `AAA` vs. `All-Rated` sovereign fragmentation.

@@ -13,6 +13,20 @@ source:
   base_url: "https://data-api.ecb.europa.eu/service/data"
   series_prefix: "YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_"
   frequency: "daily"
+  nss_parameters:
+    series_prefix: "YC.B.U2.EUR.4F.G_N_A.SV_C_YM."
+    parameters:
+      - "BETA0"
+      - "BETA1"
+      - "BETA2"
+      - "BETA3"
+      - "TAU1"
+      - "TAU2"
+  overnight_rate:
+    eonia_key: "EON.D.EONIA_TO.RATE"
+    estr_key: "EST.B.EU000A2X2A25.WT"
+    splice_date: "2019-10-01"
+    day_count: "ACT/360"
 
 curve:
   type: "spot"
@@ -102,6 +116,31 @@ storage:
   processed:
     directory: "data/processed"
     filename: "ecb_aaa_spot_wide.parquet"
+    format: "parquet"
+
+  nss_raw:
+    directory: "data/raw"
+    filename: "ecb_aaa_nss_params_raw.parquet"
+    format: "parquet"
+
+  nss_processed:
+    directory: "data/processed"
+    filename: "ecb_aaa_nss_params.parquet"
+    format: "parquet"
+
+  overnight_raw:
+    directory: "data/raw"
+    filename: "ecb_overnight_raw.parquet"
+    format: "parquet"
+
+  overnight_processed:
+    directory: "data/processed"
+    filename: "ecb_overnight_rate.parquet"
+    format: "parquet"
+
+  rolling_weights:
+    directory: "data/processed"
+    filename: "rolling_butterfly_weights.parquet"
     format: "parquet"
 
   curve_layout: "wide"

@@ -1,49 +1,56 @@
-
 # ============================================================
 # BACKTEST CONFIGURATION
 # ============================================================
 
 general:
-  enabled: false
+  enabled: true
   frequency: "daily"
 
 # Trading universe
 universe:
   market: "euro_area_fixed_income"
 
-  instruments: []
-
-  # Candidates for future implementation:
-  # - "schatz_futures"
-  # - "bob l_futures"
-  # - "bund_futures"
+  instruments:
+    - "2Y_spot_zcb"
+    - "5Y_spot_zcb"
+    - "10Y_spot_zcb"
 
 # Portfolio
 portfolio:
-  initial_capital: 100000
+  initial_capital: 100000.0
   currency: "EUR"
 
-  position_sizing: "fixed_fraction"
-
-  max_leverage: 1.0
+  position_sizing: "conservative_vol_targeting"
+  target_annual_vol: 0.05
+  min_belly_dv01_eur_per_bp: 25.0
+  max_belly_dv01_eur_per_bp: 200.0
 
 # Execution
 execution:
   price_type: "close"
   execution_delay: 1
+  no_rebalance_band_dv01: 0.05
 
 # Transaction costs
 costs:
   enabled: true
-
-  commission: null
-  bid_ask_spread: null
-  slippage: null
+  base_half_spread_bps: 0.15
+  sensitivity_grid_bps:
+    - 0.00
+    - 0.05
+    - 0.10
+    - 0.15
+    - 0.20
+    - 0.25
+    - 0.30
+    - 0.40
+    - 0.50
 
 # Risk management
 risk_management:
   max_drawdown: null
-  stop_loss: null
+  stop_loss_z: 3.5
+  time_stop_half_lives: 3.0
 
 # Performance evaluation
 performance:
@@ -53,11 +60,36 @@ performance:
     - "annualized_volatility"
     - "sharpe_ratio"
     - "sortino_ratio"
-    - "max_drawdown"
     - "calmar_ratio"
+    - "max_drawdown"
     - "turnover"
 
 # Historical evaluation
 evaluation:
   prevent_lookahead_bias: true
   chronological_split: true
+  train_end_date: "2016-12-31"
+  test_start_date: "2017-01-01"
+
+# Iteration 2 (V2) execution mechanics & Rolling Walk-Forward Optimization
+v2_execution:
+  freeze_intra_trade_weights: true
+  no_rebalance_band_dv01: 999.0
+  lock_exit_weights: true
+  exit_z_window_days: 126
+
+walk_forward:
+  train_years: 4
+  step_years: 1
+  entry_z_grid:
+    - 1.75
+    - 2.00
+    - 2.25
+    - 2.50
+  hurdle_grid:
+    - 3.0
+    - 5.0
+    - 7.0
+    - 9.0
+  min_train_trades: 3
+  allow_defensive: true
