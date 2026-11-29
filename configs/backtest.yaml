@@ -80,6 +80,8 @@ v2_execution:
 
 walk_forward:
   train_years: 4
+  recency_years: 2
+  recency_weight: 0.60
   step_years: 1
   entry_z_grid:
     - 1.75
@@ -91,5 +93,12 @@ walk_forward:
     - 5.0
     - 7.0
     - 9.0
-  min_train_trades: 3
+  min_train_trades: 1
   allow_defensive: true
+  defensive_mode: "realtime_regime_guard"  # "realtime_regime_guard", "cash", or "none"
+  guard_min_entry_z: 2.00
+  guard_min_hurdle: 5.0
+  realtime_cycle_thresholds:
+    min_scale_z_bps: 1.20
+    min_sigma_sizing_bps: 0.85
+    min_short_vol_63d_bps: 3.00

@@ -27,6 +27,7 @@ from pca_ytm.viz.strategy import (
     plot_signal_and_bad_leverage_veto,
     plot_v1_vs_v2_comparison,
     plot_walk_forward_results,
+    plot_wfo_trading_activity,
 )
 
 __all__ = [
@@ -50,6 +51,7 @@ __all__ = [
     "plot_stress_periods_comparison",
     "plot_v1_vs_v2_comparison",
     "plot_walk_forward_results",
+    "plot_wfo_trading_activity",
     "plot_yield_curve_heatmap",
     "plot_yield_history_with_regimes",
 ]

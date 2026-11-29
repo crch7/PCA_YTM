@@ -207,3 +207,76 @@ def test_rolling_walk_forward_causality_and_defensive_mode() -> None:
     tbl = build_wfo_comparison_table({"Synthetic WFO": wfo})
     assert "WFE_Ratio" in tbl.columns
     assert "Breakeven_c*_(bps)" in tbl.columns
+
+
+def test_rolling_walk_forward_realtime_regime_guard_unlocks_cycle_transition() -> None:
+    """Verify realtime_regime_guard stays active across regime transitions under prudent floors."""
+    rng = np.random.default_rng(7)
+    dates = pd.bdate_range("2017-01-02", periods=1820)
+    n = len(dates)
+
+    # First 5 years (~1300 bdays): ultra-low flat volatility so no profitable training trades occur.
+    fly_noise = np.zeros(n)
+    y2 = np.full(n, 0.20)
+    y10 = np.full(n, 1.00)
+    for i in range(1, n):
+        if dates[i].year >= 2022:
+            y2[i] = y2[i - 1] + rng.normal(0.0, 0.04)
+            y10[i] = y10[i - 1] + rng.normal(0.0, 0.04)
+            fly_noise[i] = 0.78 * fly_noise[i - 1] + rng.normal(0.0, 0.045)
+        else:
+            y2[i] = y2[i - 1] + rng.normal(0.0, 0.001)
+            y10[i] = y10[i - 1] + rng.normal(0.0, 0.001)
+            fly_noise[i] = 0.85 * fly_noise[i - 1] + rng.normal(0.0, 0.0008)
+
+    y5 = 0.5 * (y2 + y10) + fly_noise
+    df_wide = pd.DataFrame({"2Y": y2, "5Y": y5, "10Y": y10}, index=dates)
+    repo = pd.Series(np.full(n, 1.0), index=dates)
+
+    w_dates = dates[252:]
+    weights_df = pd.DataFrame(
+        {
+            "d_S": -0.5,
+            "d_M": 1.0,
+            "d_L": -0.5,
+            "well_conditioned": True,
+            "is_bad_leverage": False,
+        },
+        index=w_dates,
+    )
+
+    wfo_cash = run_rolling_walk_forward(
+        model_name="Cash WFO",
+        df_wide_pct=df_wide,
+        weights_df=weights_df,
+        overnight_rate_pct=repo,
+        train_years=4,
+        recency_years=2,
+        recency_weight=0.60,
+        min_train_trades=1,
+        defensive_mode="cash",
+    )
+    wfo_guard = run_rolling_walk_forward(
+        model_name="Guard WFO",
+        df_wide_pct=df_wide,
+        weights_df=weights_df,
+        overnight_rate_pct=repo,
+        train_years=4,
+        recency_years=2,
+        recency_weight=0.60,
+        min_train_trades=1,
+        defensive_mode="realtime_regime_guard",
+        guard_min_entry_z=2.0,
+        guard_min_hurdle=5.0,
+    )
+
+    assert not bool(wfo_cash.fold_schedule_df.loc[2022, "Active"])
+    assert int(wfo_cash.fold_schedule_df.loc[2022, "OOS_Trades"]) == 0
+
+    assert bool(wfo_guard.fold_schedule_df.loc[2022, "Active"])
+    assert wfo_guard.fold_schedule_df.loc[2022, "Regime_Mode"] == "Guarded"
+    assert float(wfo_guard.fold_schedule_df.loc[2022, "Selected_Entry_Z"]) >= 2.0
+    assert float(wfo_guard.fold_schedule_df.loc[2022, "Selected_Hurdle_Mult"]) >= 5.0
+    assert int(wfo_guard.oos_backtest.trades_df.shape[0]) >= 1
+    assert "rt_cycle_alive" in wfo_guard.signals_oos_df.columns
+    assert np.all(np.isfinite(wfo_guard.oos_backtest.daily_df["equity_eur"]))

@@ -312,6 +312,7 @@ def plot_pnl_attribution_and_cost_sensitivity(
     cost_sens_df: pd.DataFrame,
     breakeven_series: pd.Series,
     base_half_spread: float = 0.15,
+    period_label: str = "2005–2026",
 ) -> plt.Figure:
     """Plot cumulative PnL attribution decomposition and Sharpe sensitivity to half-spread c."""
     sns.set_theme(style="whitegrid", context="notebook")
@@ -353,7 +354,7 @@ def plot_pnl_attribution_and_cost_sensitivity(
     ax_attr.set_xticks(x)
     ax_attr.set_xticklabels(models, rotation=15, ha="right", fontsize=9.0)
     ax_attr.set_ylabel("Cumulative PnL (EUR)")
-    ax_attr.set_title("Exact Repo-Financed PnL Attribution (2005–2026)", fontsize=11.5, fontweight="bold")
+    ax_attr.set_title(f"Exact Repo-Financed PnL Attribution ({period_label})", fontsize=11.5, fontweight="bold")
     ax_attr.legend(loc="best", fontsize=8.5)
 
     for model_name, grp in cost_sens_df.groupby("Model", sort=False):
@@ -497,19 +498,209 @@ def plot_v1_vs_v2_comparison(
     return fig
 
 
+def plot_wfo_trading_activity(
+    wfo_results: dict[str, WalkForwardResult],
+    sigma_threshold_bps: float = 0.85,
+    scale_threshold_bps: float = 1.20,
+) -> plt.Figure:
+    """Plot real-time cycle detector, robust MAD Z-score signals with executed entries, and active DV01."""
+    sns.set_theme(style="whitegrid", context="notebook")
+    fig, (ax_cyc, ax_z, ax_dv01) = plt.subplots(
+        3,
+        1,
+        figsize=(14.8, 9.8),
+        sharex=True,
+        gridspec_kw={"height_ratios": [0.95, 1.35, 0.85]},
+    )
+
+    ref_key = "Classic PCA WFO" if "Classic PCA WFO" in wfo_results else next(iter(wfo_results))
+    ref_res = wfo_results[ref_key]
+    ref_sig = ref_res.signals_oos_df
+    first_oos_dt = ref_sig.index.min()
+    end_dt = ref_sig.index.max()
+
+    for ax in (ax_cyc, ax_z, ax_dv01):
+        _shade_regimes(ax, end_dt)
+
+    # Panel A: Real-time causal market cycle detector (sigma_sizing & MAD scale)
+    ax_cyc.plot(
+        ref_sig.index,
+        ref_sig["sigma_sizing_bps"],
+        color="#1f77b4",
+        linewidth=1.35,
+        label=r"Sizing Vol $\max(\mathrm{EWMA}_{0.94}, \sigma_{63\mathrm{d}})$ (bps/day)",
+    )
+    ax_cyc.plot(
+        ref_sig.index,
+        ref_sig["scale_z_bps"],
+        color="#d35400",
+        linewidth=1.1,
+        alpha=0.85,
+        label=r"126d Spread Dispersion $s_t^{\mathrm{MAD}}$ (bps)",
+    )
+    ax_cyc.axhline(
+        sigma_threshold_bps,
+        color="#1f77b4",
+        linestyle="--",
+        linewidth=0.95,
+        alpha=0.75,
+        label=f"Vol Guard Threshold ({sigma_threshold_bps:.2f} bps/day)",
+    )
+    ax_cyc.axhline(
+        scale_threshold_bps,
+        color="#d35400",
+        linestyle=":",
+        linewidth=1.0,
+        alpha=0.75,
+        label=f"MAD Guard Threshold ({scale_threshold_bps:.2f} bps)",
+    )
+    if "rt_cycle_alive" in ref_sig.columns:
+        alive_mask = ref_sig["rt_cycle_alive"].astype(bool)
+        ax_cyc.fill_between(
+            ref_sig.index,
+            0.0,
+            float(max(ref_sig["scale_z_bps"].max(), ref_sig["sigma_sizing_bps"].max())) * 1.02,
+            where=alive_mask,
+            color="#2ecc71",
+            alpha=0.10,
+            label="Real-Time Cycle Alive (Guard Gate Open)",
+        )
+    ax_cyc.set_title(
+        f"Real-Time Causal Cycle Detector ({ref_key}): Detecting Monetary Transitions Without 4-Year Lag",
+        fontsize=11.5,
+        fontweight="bold",
+    )
+    ax_cyc.set_ylabel("Volatility / Scale (bps)")
+    ax_cyc.set_ylim(0.0, min(float(ref_sig["scale_z_bps"].quantile(0.995)) * 1.25, 8.0))
+    ax_cyc.legend(loc="upper right", ncol=2, fontsize=8.0)
+
+    # Panel B: Robust MAD Z-Score, annual stepped effective thresholds, and executed entries
+    for m_key in ("Classic PCA WFO", "ROBPCA WFO"):
+        if m_key not in wfo_results:
+            continue
+        res = wfo_results[m_key]
+        sig_m = res.signals_oos_df
+        col = MODEL_COLORS.get(m_key, "#2c3e50")
+        alpha_line = 0.80 if m_key == ref_key else 0.50
+        ax_z.plot(
+            sig_m.index,
+            sig_m["z_score"],
+            color=col,
+            linewidth=0.95,
+            alpha=alpha_line,
+            label=f"{m_key} Robust MAD Z-Score",
+        )
+        trades = res.oos_backtest.trades_df
+        if not trades.empty:
+            sig_dts = pd.to_datetime(trades["entry_signal_date"])
+            long_m = trades["direction"] > 0
+            short_m = trades["direction"] < 0
+            if long_m.any():
+                ax_z.scatter(
+                    sig_dts[long_m],
+                    trades.loc[long_m, "entry_z"],
+                    color=col,
+                    edgecolor="black",
+                    linewidth=0.5,
+                    marker="^",
+                    s=54,
+                    zorder=5,
+                    label=f"{m_key} Long ({int(long_m.sum())})",
+                )
+            if short_m.any():
+                ax_z.scatter(
+                    sig_dts[short_m],
+                    trades.loc[short_m, "entry_z"],
+                    color=col,
+                    edgecolor="black",
+                    linewidth=0.5,
+                    marker="v",
+                    s=54,
+                    zorder=5,
+                    label=f"{m_key} Short ({int(short_m.sum())})",
+                )
+
+    ax_z.step(
+        ref_sig.index,
+        ref_sig["wfo_entry_z"],
+        where="post",
+        color="#2c3e50",
+        linestyle="--",
+        linewidth=1.1,
+        alpha=0.85,
+        label=f"{ref_key} Annual Entry Band (±z_eff)",
+    )
+    ax_z.step(
+        ref_sig.index,
+        -ref_sig["wfo_entry_z"],
+        where="post",
+        color="#2c3e50",
+        linestyle="--",
+        linewidth=1.1,
+        alpha=0.85,
+    )
+    ax_z.axhline(0.0, color="black", linewidth=0.7, alpha=0.5)
+    ax_z.set_ylim(-5.5, 5.5)
+    ax_z.set_title(
+        "Out-of-Sample Robust MAD Z-Score, Annual Stepped Thresholds, and Executed Butterfly Entries (2010–2026)",
+        fontsize=11.5,
+        fontweight="bold",
+    )
+    ax_z.set_ylabel("MAD Z-Score")
+    ax_z.legend(loc="upper right", ncol=4, fontsize=7.9)
+
+    # Panel C: Active belly risk allocation (|DV01_5Y|)
+    for m_name, res in wfo_results.items():
+        d_df = res.oos_backtest.daily_df
+        col = MODEL_COLORS.get(m_name, "#2c3e50")
+        ls = "--" if "Naive" in m_name else "-"
+        n_tr = int(len(res.oos_backtest.trades_df))
+        ax_dv01.plot(
+            d_df.index,
+            d_df["dv01_5Y"].abs(),
+            color=col,
+            linestyle=ls,
+            linewidth=1.15,
+            alpha=0.85,
+            label=f"{m_name} ({n_tr} trades)",
+        )
+    ax_dv01.set_title("Active 5Y Belly Risk Allocation in Portfolio (|DV01_5Y|, EUR/bp)", fontsize=11.2, fontweight="bold")
+    ax_dv01.set_ylabel("EUR / bp")
+    ax_dv01.set_xlim(first_oos_dt, end_dt)
+    ax_dv01.xaxis.set_major_locator(mdates.YearLocator(2))
+    ax_dv01.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    ax_dv01.legend(loc="upper left", ncol=3, fontsize=8.5)
+
+    plt.tight_layout()
+    return fig
+
+
 def plot_walk_forward_results(
     v1_reference: BacktestResult | None,
     wfo_results: dict[str, WalkForwardResult],
-    wfo_cost_sens_df: pd.DataFrame,
-    wfo_breakeven: pd.Series,
+    wfo_cost_sens_df: pd.DataFrame | None = None,
+    wfo_breakeven: pd.Series | None = None,
     base_half_spread: float = 0.15,
+    include_cost_panel: bool = True,
 ) -> plt.Figure:
-    """Plot 100% OOS Walk-Forward equity curves, optional drawdown, parameter heatmap, and cost sensitivity."""
+    """Plot 100% OOS Walk-Forward equity curves, drawdown, annual parameter heatmap, and optional cost sensitivity."""
+    from matplotlib.patches import Rectangle
+
     sns.set_theme(style="whitegrid", context="notebook")
     first_oos_dt = min(res.oos_backtest.daily_df.index.min() for res in wfo_results.values())
     end_dt = max(res.oos_backtest.daily_df.index.max() for res in wfo_results.values())
 
-    if v1_reference is None:
+    show_cost = bool(include_cost_panel and wfo_cost_sens_df is not None and wfo_breakeven is not None)
+    if v1_reference is None and not show_cost:
+        fig = plt.figure(figsize=(14.8, 10.6))
+        gs = fig.add_gridspec(3, 1, height_ratios=[1.20, 0.72, 1.05], hspace=0.38)
+        ax_eq = fig.add_subplot(gs[0, 0])
+        ax_dd = fig.add_subplot(gs[1, 0], sharex=ax_eq)
+        ax_heat = fig.add_subplot(gs[2, 0])
+        ax_cost = None
+        _shade_regimes(ax_eq, end_dt)
+        _shade_regimes(ax_dd, end_dt)
+    elif v1_reference is None:
         fig = plt.figure(figsize=(15.0, 11.4))
         gs = fig.add_gridspec(3, 2, height_ratios=[1.15, 0.72, 1.0], width_ratios=[1.35, 1.0], hspace=0.38, wspace=0.24)
         ax_eq = fig.add_subplot(gs[0, :])
@@ -524,7 +715,7 @@ def plot_walk_forward_results(
         ax_eq = fig.add_subplot(gs[0, :])
         ax_dd = None
         ax_heat = fig.add_subplot(gs[1, 0])
-        ax_cost = fig.add_subplot(gs[1, 1])
+        ax_cost = fig.add_subplot(gs[1, 1]) if show_cost else None
         _shade_regimes(ax_eq, end_dt)
 
         df_v1 = v1_reference.daily_df.loc[first_oos_dt:]
@@ -551,14 +742,14 @@ def plot_walk_forward_results(
     ax_eq.axhline(0.0, color="black", linewidth=0.8, alpha=0.6)
     ax_eq.set_xlim(first_oos_dt, end_dt)
     ax_eq.set_title(
-        f"Rolling Walk-Forward (4Y Train -> 1Y OOS): 100% Out-of-Sample Net Excess Return ({first_oos_dt.year}–{end_dt.year}, c = {base_half_spread:.2f} bps)",
+        f"Cycle-Adaptive Rolling Walk-Forward (4Y Train -> 1Y OOS): 100% Out-of-Sample Net Return ({first_oos_dt.year}–{end_dt.year}, c = {base_half_spread:.2f} bps)",
         fontsize=11.8,
         fontweight="bold",
     )
     ax_eq.set_ylabel("Net Excess Return (%)")
     ax_eq.xaxis.set_major_locator(mdates.YearLocator(2))
     ax_eq.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
-    ax_eq.legend(loc="lower left", ncol=3, fontsize=8.8)
+    ax_eq.legend(loc="upper left", ncol=3, fontsize=8.8)
 
     if ax_dd is not None:
         ax_dd.axhline(0.0, color="black", linewidth=0.7, alpha=0.5)
@@ -568,11 +759,12 @@ def plot_walk_forward_results(
         ax_dd.xaxis.set_major_locator(mdates.YearLocator(2))
         ax_dd.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
 
-    # Panel B (bottom-left): Annual Walk-Forward Regime Activation & Selected (entry_z / hurdle_eta) Heatmap.
+    # Annual Walk-Forward Regime Activation & Selected (entry_z / hurdle_eta) + OOS Trades Heatmap.
     model_names = list(wfo_results.keys())
     years = list(next(iter(wfo_results.values())).fold_schedule_df.index)
     heat_vals = np.zeros((len(model_names), len(years)), dtype=float)
     annot_mat = np.empty((len(model_names), len(years)), dtype=object)
+    guarded_coords: list[tuple[int, int]] = []
 
     for r_idx, m_name in enumerate(model_names):
         f_df = wfo_results[m_name].fold_schedule_df
@@ -581,12 +773,18 @@ def plot_walk_forward_results(
             if bool(row["Active"]):
                 eta = float(row["Selected_Hurdle_Mult"])
                 z_e = float(row["Selected_Entry_Z"])
+                n_tr = int(row.get("OOS_Trades", 0))
+                mode_lbl = str(row.get("Regime_Mode", "Normal"))
                 heat_vals[r_idx, c_idx] = eta
-                annot_mat[r_idx, c_idx] = f"{z_e:.2g}\n/{int(eta)}x"
+                star = "*" if mode_lbl == "Guarded" else ""
+                annot_mat[r_idx, c_idx] = f"{z_e:.2g}/{int(eta)}x{star}\n({n_tr})"
+                if mode_lbl == "Guarded":
+                    guarded_coords.append((c_idx, r_idx))
             else:
                 heat_vals[r_idx, c_idx] = 0.0
                 annot_mat[r_idx, c_idx] = "CASH"
 
+    x_lbls = [str(y) if not show_cost else str(y)[2:] for y in years]
     sns.heatmap(
         heat_vals,
         ax=ax_heat,
@@ -595,43 +793,60 @@ def plot_walk_forward_results(
         vmax=9.0,
         annot=annot_mat,
         fmt="",
-        annot_kws={"size": 7.4},
-        cbar_kws={"label": "Selected Hurdle η (0 = Defensive CASH)"},
-        xticklabels=[str(y)[2:] for y in years],
+        annot_kws={"size": 8.0 if not show_cost else 7.2},
+        cbar_kws={"label": "Effective Cost Hurdle η"},
+        xticklabels=x_lbls,
         yticklabels=model_names,
-        linewidths=0.5,
+        linewidths=0.6,
         linecolor="#ecf0f1",
     )
-    ax_heat.set_title("Annual WFO Parameter Schedule ($z_{entry}$ / $\\eta$ or Defensive CASH)", fontsize=11.0, fontweight="bold")
-    ax_heat.set_xlabel("Out-of-Sample Test Year (20XX)")
-
-    # Panel C (bottom-right): 100% OOS Cost sensitivity and breakeven c*.
-    for model_name, grp in wfo_cost_sens_df.groupby("Model", sort=False):
-        color = MODEL_COLORS.get(model_name, "#2c3e50")
-        ls = "--" if "Naive" in model_name else "-"
-        c_star = wfo_breakeven.get(model_name, np.nan)
-        lbl = f"{model_name} (c*={c_star:.2f} bps)" if np.isfinite(c_star) else model_name
-        ax_cost.plot(
-            grp["Half_Spread_bps"],
-            grp["Sharpe_Ratio"],
-            marker="o",
-            markersize=4.5,
-            linewidth=1.9,
-            linestyle=ls,
-            color=color,
-            label=lbl,
+    for c_idx, r_idx in guarded_coords:
+        ax_heat.add_patch(
+            Rectangle(
+                (c_idx + 0.04, r_idx + 0.04),
+                0.92,
+                0.92,
+                fill=False,
+                edgecolor="#e67e22",
+                linestyle="--",
+                linewidth=1.4,
+            )
         )
-    ax_cost.axhline(0.0, color="black", linewidth=0.9)
-    ax_cost.axvline(
-        base_half_spread,
-        color="#7f8c8d",
-        linestyle="--",
-        linewidth=1.2,
-        label=f"Market Half-Spread ({base_half_spread:.2f} bps)",
+    ax_heat.set_title(
+        "Annual WFO Schedule: $z_{\\mathrm{eff}} / \\eta_{\\mathrm{eff}}$ & (OOS Trades)  |  Dashed Orange (*) = Guarded Real-Time Cycle Mode",
+        fontsize=10.8,
+        fontweight="bold",
     )
-    ax_cost.set_xlabel("Half-Spread Cost per Leg $c$ (bps of DV01)")
-    ax_cost.set_ylabel("100% OOS Net Excess Sharpe Ratio")
-    ax_cost.set_title("WFO Cost Sensitivity & Breakeven Half-Spread $c^*$", fontsize=11.0, fontweight="bold")
-    ax_cost.legend(loc="upper right", fontsize=8.4)
+    ax_heat.set_xlabel("Out-of-Sample Test Year")
+
+    # Optional Cost sensitivity panel (when not plotted separately in Figure 7.4).
+    if ax_cost is not None and wfo_cost_sens_df is not None and wfo_breakeven is not None:
+        for model_name, grp in wfo_cost_sens_df.groupby("Model", sort=False):
+            color = MODEL_COLORS.get(model_name, "#2c3e50")
+            ls = "--" if "Naive" in model_name else "-"
+            c_star = wfo_breakeven.get(model_name, np.nan)
+            lbl = f"{model_name} (c*={c_star:.2f} bps)" if np.isfinite(c_star) else model_name
+            ax_cost.plot(
+                grp["Half_Spread_bps"],
+                grp["Sharpe_Ratio"],
+                marker="o",
+                markersize=4.5,
+                linewidth=1.9,
+                linestyle=ls,
+                color=color,
+                label=lbl,
+            )
+        ax_cost.axhline(0.0, color="black", linewidth=0.9)
+        ax_cost.axvline(
+            base_half_spread,
+            color="#7f8c8d",
+            linestyle="--",
+            linewidth=1.2,
+            label=f"Market Half-Spread ({base_half_spread:.2f} bps)",
+        )
+        ax_cost.set_xlabel("Half-Spread Cost per Leg $c$ (bps of DV01)")
+        ax_cost.set_ylabel("100% OOS Net Excess Sharpe Ratio")
+        ax_cost.set_title("WFO Cost Sensitivity & Breakeven Half-Spread $c^*$", fontsize=11.0, fontweight="bold")
+        ax_cost.legend(loc="upper right", fontsize=8.4)
 
     return fig
