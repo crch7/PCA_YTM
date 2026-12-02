@@ -1,8 +1,8 @@
 """Contrastes estadísticos para el análisis PCA de la curva de tipos.
 
 Todas las funciones reciben DataFrames con fechas en el índice y vencimientos
-en las columnas (``3M`` ... ``30Y``) y devuelven DataFrames o dicts listos para
-``display``. Las variaciones deben estar en bps (``compute_yield_changes``).
+en las columnas (3M ... 30Y) y devuelven DataFrames o dicts listos para
+display. Las variaciones deben estar en bps (compute_yield_changes).
 
 Referencias metodológicas
 -------------------------
@@ -157,7 +157,7 @@ def bartlett_sphericity(df: pd.DataFrame) -> dict[str, float]:
 
         chi2 = -(n - 1 - (2p + 5)/6) * ln|R|,   gl = p(p - 1)/2
 
-    El determinante se calcula con ``slogdet`` por estabilidad numérica (con
+    El determinante se calcula con slogdet por estabilidad numérica (con
     correlaciones ~0.99 |R| es minúsculo). Con n grande y colas pesadas el test
     rechaza prácticamente siempre: se interpreta como diagnóstico, no como
     prueba de normalidad multivariante.
@@ -227,7 +227,7 @@ def parallel_analysis(
     cruzada, conserva las distribuciones marginales y sus colas pesadas) y se
     obtiene la distribución nula de autovalores de la matriz de correlaciones.
     Se retiene el componente k si su autovalor observado supera el percentil
-    ``quantile`` del nulo. Se incluye también el criterio de Kaiser (lambda>1).
+    quantile del nulo. Se incluye también el criterio de Kaiser (lambda>1).
     """
     x = df.dropna().to_numpy(dtype=float)
     n, p = x.shape
